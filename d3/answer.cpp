@@ -71,13 +71,10 @@ int count_rotated_squares(std::mdspan<uint8_t, MDArgs...> grid, int size)
                 bl = {i + size - angle, j - angle};
                 br = {i + size, j + size - 2*angle};
 
-                if(i + size >= gsize)
+                if(br[0] >= gsize || bl[0] >= gsize || ur[1] >= gsize)
                     continue;
 
-                if (j + size - angle >= gsize || i + size - angle >= gsize)
-                    continue;
-
-                if (j + size - 2*angle < 0 || j - angle < 0)
+                if (bl[1] < 0 || br[1] < 0)
                     continue;
 
                 if (grid[ul] && grid[ur] && grid[bl] && grid[br])
