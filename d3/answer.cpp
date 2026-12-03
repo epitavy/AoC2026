@@ -60,6 +60,9 @@ int count_rotated_squares(std::mdspan<uint8_t, MDArgs...> grid, int size)
     {
         for (int j = 0; j < gsize; j++)
         {
+            if (!grid[i,j])
+                continue;
+
             for (int angle = 0; angle < size; angle++)
             {
                 std::array<int, 2> ul, ur, bl, br;
