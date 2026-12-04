@@ -66,24 +66,6 @@ bool can_repeat(std::string pattern, const std::string &barcode)
 
 std::string find_minimal_pattern(std::string barcode)
 {
-    std::array<int, 6> colors_count = {0};
-    for (int i = 0; i < barcode.size(); i++)
-    {
-        if (barcode[i] == '?')
-            continue;
-        colors_count[colors[barcode[i]]]++;
-    }
-
-    int unique_colors = 0;
-    for (int i = 0; i < 6; i++)
-    {
-        if (colors_count[i])
-            unique_colors++;
-    }
-
-    if (unique_colors <= 1)
-        return "?";
-
     int pattern_size = 1;
 
     std::string test_pattern = barcode.substr(0, pattern_size);
