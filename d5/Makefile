@@ -3,8 +3,8 @@
 # Use the matching linker shipped with the installed Command Line Tools.
 CLT_LD := /Library/Developer/CommandLineTools/usr/bin/ld
 
-CXX      := clang++
-CXXFLAGS := -fuse-ld=$(CLT_LD) -std=c++2c -O3
+CXX      := g++
+CXXFLAGS := -std=c++2c -O0 -g
 
 all: answer
 
