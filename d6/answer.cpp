@@ -22,8 +22,25 @@ class Graph
                 connections[b].push_back(a);
             else
                 connections[b] = {a};
+        }
 
-            // std::cout << "Add " << a << " - " << b << "\n";
+        std::pair<int, int> get_coord(Id id)
+        {
+            for (int i = 0; i < lattice.extent(0); i++)
+            {
+                for (int j = 0; j < lattice.extent(1); j++)
+                {
+                    if (lattice[i,j] == id)
+                        return { i, j };
+                }
+            }
+
+            return {0,0};
+        }
+
+        size_t get_size()
+        {
+            return lattice.extent(0);
         }
 
         int get_degree(Id id)
@@ -45,16 +62,11 @@ class Graph
                     corners.push_back(node);
             }
 
-            std::cout << "Corners: ";
-            for (auto c : corners)
-                std::cout << c << " ";
-            std::cout << "\n";
             assert(corners.size() == 4);
         }
 
         void build_lattice()
         {
-
             Id start = corners[0];
             Id current = start;
             Id previous = start;
@@ -107,14 +119,10 @@ class Graph
                 {
                     for (const Id id : connections[lattice[i,j-1]])
                     {
-                        std::cout << "Testing " << id << " for ("<< i << ", " << j << "), neighbors with " << lattice[i-1, j] ;
                         if (lattice[i-1,j-1] == id || !are_neighbors(id, lattice[i-1, j]))
-                        {
-                            std::cout << "... not neighbors\n";
                             continue;
-                        }
+
                         lattice[i,j] = id;
-                        std::cout << "...ok\n";
                         break;
                     }
                 }
@@ -124,14 +132,11 @@ class Graph
                     // Find node at lattice[i+1, 0]
                     for (const Id id : connections[lattice[i, 0]])
                     {
-                        std::cout << "Looking for lattice[" << i << ", 0] " << id << " ";
                         if (lattice[i-1, 0] != id && get_degree(id) == (i == size-2 ? 2 : 3))
                         {
                             lattice[i+1,0] = id;
-                            std::cout << "... good\n";
                             break;
                         }
-                        std::cout << " ...not good\n";
                     }
                 }
             }
@@ -159,6 +164,12 @@ class Graph
         std::mdspan<Id, std::dims<2>> lattice;
         std::vector<Id> lattice_data;
 };
+
+template<typename T>
+std::ostream& operator<<(std::ostream& out, std::pair<T,T> p)
+{
+    return out << "(" << p.first << ", " << p.second << ")";
+}
 
 int main(int argc, char **argv)
 {
@@ -189,12 +200,29 @@ int main(int argc, char **argv)
 
     grid.compute_corners();
     grid.build_lattice();
-    grid.display();
+    // grid.display();
+
+    auto c1 = grid.get_coord(1);
+    auto c2 = grid.get_coord(2);
+    auto c3 = grid.get_coord(3);
+    auto c2026 = grid.get_coord(2026);
+
+    size_t size = grid.get_size();
+    c1.second = size - c1.second;
+    c2.second = size - c2.second;
+    c3.second = size - c3.second;
+
+    std::pair<int, int> d1 = {47 - c1.first, 30 - c1.second};
+    std::pair<int, int> d2 = {29 - c2.first, 59 - c2.second};
+    std::pair<int, int> d3 = {56 - c3.first, 35 - c3.second};
+
+    std::cout << "Coord 1: " << c1 << " - " << d1 << "\n";
+    std::cout << "Coord 2: " << c2 << " - " << d2 << "\n";
+    std::cout << "Coord 3: " << c3 << " - " << d3 << "\n";
+    std::cout << "Coord 2026: " << c2026 << "\n";
 
 
-    int total_sum = 0;
-    int total_sumd1 = 0;
-
+    std::pair<int, int> soluce = {c2026.first + d1.first, size - c2026.second + d1.second};
     std::cout << "Answer 1: " << grid.get_middle() << "\n";
-    std::cout << "Answer 2: " << total_sumd1 << "\n";
+    std::cout << "Answer 2: " << soluce << "\n";
 }
