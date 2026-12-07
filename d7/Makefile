@@ -4,7 +4,7 @@
 CLT_LD := /Library/Developer/CommandLineTools/usr/bin/ld
 
 CXX      := g++
-CXXFLAGS := -std=c++2c -O0 -g
+CXXFLAGS := -fuse-ld=${CLT_LD} -std=c++2c -O0 -g
 
 all: answer
 
