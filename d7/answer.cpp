@@ -161,26 +161,27 @@ class Point
             }
         }
         building = false;
-        std::cout << "Failed to solve " << *this << "\n";
+        // std::cout << "Failed to solve " << *this << "\n";
         return false;
     }
 
+    public:
     const std::string name;
 
-    private:
     bool resolved = false;
     bool building = false;
     Coord loc;
     std::vector<ShrdPoint> dep1p;
     std::vector<ShrdPoint> dep2p;
     std::vector<ShrdPoint> dep3p;
+    std::vector<Coord> offsets;
     std::vector<std::string> dep1;
     std::vector<std::string> dep2;
     std::vector<std::string> dep3;
-    std::vector<Coord> offsets;
 
     friend std::ostream& operator<<(std::ostream &out, const Point& a);
     friend ShrdPoint get_depends_on(std::string name, const std::unordered_map<std::string, ShrdPoint> &points);
+    private:
 };
 
 
@@ -287,8 +288,8 @@ int main(int argc, char **argv)
     std::cout << "=========================================\n";
 
     xpoint = points["X"];
-    xpoint->build_dependency_graph(points);
-    xpoint->solve_dependencies();
+    //xpoint->build_dependency_graph(points);
+    //xpoint->solve_dependencies();
 
     /*
     std::cout << *points["X"] << "\n";
@@ -298,6 +299,31 @@ int main(int argc, char **argv)
     std::cout << *points["GWV"] << "\n";
     std::cout << *points["TPQQ"] << "\n";
     */
+
+    std::ofstream dot_file("graph.dot");
+    dot_file << "digraph g {\n";
+    dot_file << " X [style=\"filled\" fillcolor=\"red\"]\n";
+    for (auto [n, p] : points)
+    {
+        if (p->resolved)
+            dot_file << n << " [color=\"red\"]\n";
+        for (auto id : p->dep1)
+        {
+            if (!id.empty())
+                dot_file << n << " -> " << id << ";\n";
+        }
+        for (auto id : p->dep2)
+        {
+            if (!id.empty())
+                dot_file << n << " -> " << id << ";\n";
+        }
+        for (auto id : p->dep3)
+        {
+            if (!id.empty())
+                dot_file << n << " -> " << id << ";\n";
+        }
+    }
+    dot_file << "}";
 
     std::cout << "Answer 1: " << *shovel << "\n";
     std::cout << "Answer 2: " << *xpoint << "\n";
