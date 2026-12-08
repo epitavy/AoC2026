@@ -37,7 +37,7 @@ class Point
     Point(std::string name)
         : name(name) { }
     Point(std::string name, Coord loc)
-        : name(name), loc(loc) { }
+        : name(name), loc(loc), resolved(true) { }
 
     void reverse_unsolvable_dependencies(std::unordered_map<std::string, ShrdPoint> &points)
     {
@@ -47,54 +47,73 @@ class Point
             {
                 std::string a = dep1[i];
                 std::string b = dep2[i];
-                if (!points.contains(a))
-                {
-                    if (resolved && points[b]->resolved)
-                        points[a] = std::make_shared<Point>(a, 2*loc - points[b]->loc);
-                }
-                else if (!points.contains(b))
-                {
-                    if (resolved && points[a]->resolved)
-                        points[b] = std::make_shared<Point>(b, 2*loc - points[a]->loc);
-                }
+                if (!points.contains(a)) points[a] = std::make_shared<Point>(a);
+                if (!points.contains(b)) points[b] = std::make_shared<Point>(b);
+
+
+                if (!points[a]->solve_dependencies())
+                    points[a]->add_dependency(this->name, b, false);
+                if (!points[b]->solve_dependencies())
+                    points[b]->add_dependency(this->name, a, false); //, 2*loc - points[b]->loc);
             }
             else if (!dep1[i].empty())
             {
                 std::string a = dep1[i];
-                if (!points.contains(a))
-                {
-                    points[a] = std::make_shared<Point>(a);
+                if (!points.contains(a)) points[a] = std::make_shared<Point>(a);
+                if (!points[a]->solve_dependencies())
                     points[a]->add_dependency(Coord({0,0}) - offsets[i], name);
-                }
             }
         }
     }
     void build_dependency_graph(const std::unordered_map<std::string, ShrdPoint> &points)
     {
-        for (int i = 0; i < dep1.size(); i++)
+        building = true;
+        for (int i = dep1p.size(); i < dep1.size(); i++)
         {
             ShrdPoint a = nullptr;
             ShrdPoint b = nullptr;
+            ShrdPoint c = nullptr;
+
             if (!dep1[i].empty() && points.contains(dep1[i]))
             {
                 a = points.at(dep1[i]);
-                a->build_dependency_graph(points);
+                if (!a->building)
+                    a->build_dependency_graph(points);
 
-                if (!dep2[i].empty() && points.contains(dep2[i]))
-                {
-                    b = points.at(dep2[i]);
+            }
+            if (!dep2[i].empty() && points.contains(dep2[i]))
+            {
+                b = points.at(dep2[i]);
+                if (!b->building)
                     b->build_dependency_graph(points);
-                }
+            }
+            if (!dep3[i].empty() && points.contains(dep3[i]))
+            {
+                c = points.at(dep3[i]);
+                if (!c->building)
+                    c->build_dependency_graph(points);
             }
             dep1p.push_back(a);
             dep2p.push_back(b);
+            dep3p.push_back(c);
         }
+        building = false;
     }
 
-    void add_dependency(std::string a, std::string b)
+    void add_dependency(std::string a, std::string b, bool between)
     {
-        dep1.push_back(a);
-        dep2.push_back(b);
+        if (between)
+        {
+            dep1.push_back(a);
+            dep2.push_back(b);
+            dep3.push_back("");
+        }
+        else
+        {
+            dep1.push_back(a);
+            dep2.push_back("");
+            dep3.push_back(b);
+        }
         offsets.push_back({});
     }
 
@@ -103,36 +122,46 @@ class Point
         offsets.push_back(offset);
         dep1.push_back(a);
         dep2.push_back("");
+        dep3.push_back("");
     }
 
-    int solve_dependencies()
+    bool solve_dependencies()
     {
+        if (resolved)
+            return true;
+        building = true;
+
         for (int i = 0; i < dep1p.size(); i++)
         {
-            bool success = dep1p[i]->solve_dependencies();
+            bool success = !dep1p[i]->building && dep1p[i]->solve_dependencies();
             if (!success)
                 continue;
 
-            if (dep2p[i] == nullptr) // Offset point
+            if (dep2p[i] == nullptr && dep3p[i] == nullptr) // Offset point
             {
                 loc = dep1p[i]->loc;
                 loc = loc + offsets[i];
-                dep1p[i] = nullptr;
-                dep1[i] = "";
                 resolved = true;
+                building = false;
                 return true;
             }
-            else if (dep2p[i]->solve_dependencies()) // Between
+            else if (dep2p[i] != nullptr && !dep2p[i]->building &&  dep2p[i]->solve_dependencies()) // Between
             {
                 loc = (dep1p[i]->loc + dep2p[i]->loc) / 2;
-                dep1p[i] = nullptr;
-                dep2p[i] = nullptr;
-                dep1[i] = "";
-                dep2[i] = "";
                 resolved = true;
+                building = false;
+                return true;
+            }
+            else if (dep3p[i] != nullptr && !dep3p[i]->building && dep3p[i]->solve_dependencies()) // On side
+            {
+                loc = 2*dep1p[i]->loc - dep3p[i]->loc;
+                resolved = true;
+                building = false;
                 return true;
             }
         }
+        building = false;
+        std::cout << "Failed to solve " << *this << "\n";
         return false;
     }
 
@@ -140,14 +169,18 @@ class Point
 
     private:
     bool resolved = false;
+    bool building = false;
     Coord loc;
     std::vector<ShrdPoint> dep1p;
     std::vector<ShrdPoint> dep2p;
+    std::vector<ShrdPoint> dep3p;
     std::vector<std::string> dep1;
     std::vector<std::string> dep2;
+    std::vector<std::string> dep3;
     std::vector<Coord> offsets;
 
     friend std::ostream& operator<<(std::ostream &out, const Point& a);
+    friend ShrdPoint get_depends_on(std::string name, const std::unordered_map<std::string, ShrdPoint> &points);
 };
 
 
@@ -156,15 +189,32 @@ std::ostream& operator<<(std::ostream &out, const Point& a)
     out << "Point(" << a.name << ")";
     for (int i = 0; i < a.dep1.size(); i++)
     {
-        if (a.dep1[i].empty() && a.dep2[i].empty())
+        if (a.resolved)
             out << " at (" << a.loc.first << ", " << a.loc.second << ")";
-        else if (a.dep2[i].empty())
+        else if (a.dep2[i].empty() && a.dep3[i].empty())
             out << " is (" << a.offsets[i].first << ", " << a.offsets[i].second << ") from " << a.dep1[i];
+        else if (a.dep2[i].empty())
+            out << " side to " << a.dep1[i] << " and " << a.dep3[i];
         else
             out << " between " << a.dep1[i] << " and " << a.dep2[i];
     }
 
     return out;
+}
+
+ShrdPoint get_depends_on(std::string name, const std::unordered_map<std::string, ShrdPoint> &points)
+{
+    for (const auto [n, p] : points)
+    {
+        for (auto d : p->dep1)
+            if (name == d)
+                return p;
+        for (auto d : p->dep2)
+            if (name == d)
+                return p;
+    }
+
+    return nullptr;
 }
 
 
@@ -194,7 +244,7 @@ int main(int argc, char **argv)
             std::string b = matches[3].str();
             if (!points.contains(p))
                 points[p] = std::make_shared<Point>(p);
-            points[p]->add_dependency(a, b);
+            points[p]->add_dependency(a, b, true);
         }
         else if (std::regex_match(line, matches, pattern_at))
         {
@@ -222,17 +272,32 @@ int main(int argc, char **argv)
 
     std::cout << "count : " << points.size() << "\n";
     std::cout << *shovel << "\n";
-    std::cout << *xpoint << "\n";
 
     std::cout <<"Graphifying ... \n";
 
     shovel->build_dependency_graph(points);
     shovel->solve_dependencies();
 
+    std::cout << "=========================================\n";
 
-    shovel->reverse_unsolvable_dependencies(points);
+    std::unordered_map<std::string, ShrdPoint> pcopy{points.begin(), points.end()};
+    for (auto [n, p] : pcopy)
+        p->reverse_unsolvable_dependencies(points);
+
+    std::cout << "=========================================\n";
+
     xpoint = points["X"];
+    xpoint->build_dependency_graph(points);
     xpoint->solve_dependencies();
+
+    /*
+    std::cout << *points["X"] << "\n";
+    std::cout << *points["C"] << "\n";
+    std::cout << *points["WR"] << "\n";
+    std::cout << *points["KC"] << "\n";
+    std::cout << *points["GWV"] << "\n";
+    std::cout << *points["TPQQ"] << "\n";
+    */
 
     std::cout << "Answer 1: " << *shovel << "\n";
     std::cout << "Answer 2: " << *xpoint << "\n";
