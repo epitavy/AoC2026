@@ -2,6 +2,11 @@
 #include <fstream>
 #include <vector>
 #include <mdspan>
+#include <chrono>
+
+using Clock = std::chrono::steady_clock;
+using Duration = std::chrono::milliseconds;
+static std::chrono::time_point<Clock> s_start_time;
 
 enum class Trace
 {
@@ -67,7 +72,6 @@ char to_char(Trace t)
 template<typename... Args>
 void print_grid(std::mdspan<Args...> grid)
 {
-    std::cout << "\n";
     for (int i = 0; i < grid.extent(0); i++)
     {
         for (int j = 0; j < grid.extent(1); j++)
@@ -75,6 +79,7 @@ void print_grid(std::mdspan<Args...> grid)
 
         std::cout << "\n";
     }
+    std::cout << "\n";
 }
 
 template<typename T, size_t S>
@@ -126,31 +131,80 @@ void find_obvious_trace(std::mdspan<Args...> &grid)
                 grid[i,j] = Trace::BELOWRIGHT;
             else if (right && above)
                 grid[i,j] = Trace::ABOVERIGHT;
+
         }
     }
 }
 
+/* Return 1 if it is eulerian and 0 if it is not eulerian
+ * If the grid is incomplete and we can't say, return -1 with the end position
+ */
 template<typename... Args>
-int is_eulerian(const std::mdspan<Args...> &grid)
+int is_eulerian(const std::mdspan<Args...> &grid, int starti, int startj, int &endi, int &endj)
 {
     auto handle = grid.data_handle();
     size_t gsize = grid.extent(0) * grid.extent(1);
-    if (std::count(handle, handle + gsize, Trace::DAMAGED) > 0)
-        return -1;
 
     size_t block_count = std::count(handle, handle + gsize, Trace::BLOCK);
     size_t expected = gsize - block_count;
     size_t count = 1;
-    size_t i = 0, j = 1;
-    size_t ib = 0, jb = 0;
+    size_t i = starti, j = startj;
+    size_t ib = i, jb = j;
     size_t isave = i, jsave = j;
+    endi = -1;
+    endj = -1;
 
-    while ((i != 0 || j != 0) && count < expected)
+    // Init the walk
+    switch(grid[i,j])
+    {
+        case Trace::VERTICAL:
+            if (grid[i+1,j] != Trace::DAMAGED)
+                i++;
+            else
+                i--;
+            break;
+        case Trace::HORIZONTAL:
+            if (grid[i,j+1] != Trace::DAMAGED)
+                j++;
+            else
+                j--;
+            break;
+        case Trace::ABOVELEFT:
+            if (grid[i-1,j] != Trace::DAMAGED)
+                i--;
+            else
+                j--;
+            break;
+        case Trace::ABOVERIGHT:
+            if (grid[i-1,j] != Trace::DAMAGED)
+                i--;
+            else
+                j++;
+            break;
+        case Trace::BELOWLEFT:
+            if (grid[i+1,j] != Trace::DAMAGED)
+                i++;
+            else
+                j--;
+            break;
+        case Trace::BELOWRIGHT:
+            if (grid[i+1,j] != Trace::DAMAGED)
+                i++;
+            else
+                j++;
+            break;
+        case Trace::DAMAGED:
+        case Trace::BLOCK:
+            break;
+    }
+
+
+    while ((i != starti || j != startj) && count < expected)
     {
         isave = i;
         jsave = j;
         count++;
-        std::cout << "Count: " << count << ", (" << i << ", " << j << ") " << to_char(grid[i,j]) << "\n";
+
         switch(grid[i,j])
         {
             case Trace::VERTICAL:
@@ -190,6 +244,9 @@ int is_eulerian(const std::mdspan<Args...> &grid)
                     j++;
                 break;
             case Trace::DAMAGED:
+                endi = i;
+                endj = j;
+                return -1;
             case Trace::BLOCK:
                 break;
         }
@@ -197,31 +254,36 @@ int is_eulerian(const std::mdspan<Args...> &grid)
         jb = jsave;
     }
 
-    std::cout << i << ", " << j << ", " << count << ", " << expected << "\n";
-    return (i == 0 && j == 0 && count == expected);
+    endi = i;
+    endj = j;
+
+    return (i == starti && j == startj && count == expected);
 }
 
 template<typename... Args>
-bool backtrack(std::mdspan<Args...> &grid)
+bool backtrack(std::mdspan<Args...> &grid, int starti=0, int startj=0)
 {
-    int res = is_eulerian(grid);
+    static unsigned long long tested_grid = 0;
+    static Duration eulerian_elapsed_time(0);
+
+    tested_grid++;
+
+    auto start_e = Clock::now();
+    int endi, endj;
+    int res = is_eulerian(grid, starti, startj, endi, endj);
+    eulerian_elapsed_time += std::chrono::duration_cast<Duration>(Clock::now() - start_e);
+
     if (res == 1)
         return true;
     if (res == 0)
         return false;
 
-    if (grid[0, 4] == Trace::BELOWLEFT)
+    for (int i = starti; i < grid.extent(0); i++)
     {
-        print_grid(grid);
-        std::string line;
-        std::getline(std::cin, line);
-    }
-
-    for (int i = 0; i < grid.extent(0); i++)
-    {
-        for (int j = 0; j < grid.extent(1); j++)
+        for (int j = startj; j < grid.extent(1); j++)
         {
-            if (grid[i,j] != Trace::DAMAGED) continue;
+            if (grid[i,j] != Trace::DAMAGED)
+                continue;
 
             bool noleft = (j == 0 || is_in(grid[i,j-1], std::array{Trace::BLOCK, Trace::ABOVELEFT, Trace::BELOWLEFT, Trace::VERTICAL}));
             bool noright = (j == grid.extent(1) - 1 || is_in(grid[i,j+1], std::array{Trace::BLOCK, Trace::ABOVERIGHT, Trace::BELOWRIGHT, Trace::VERTICAL}));
@@ -233,74 +295,82 @@ bool backtrack(std::mdspan<Args...> &grid)
             bool above = (i > 0 && is_in(grid[i-1, j], std::array{Trace::VERTICAL, Trace::BELOWRIGHT, Trace::BELOWLEFT}));
             bool below = (i < grid.extent(1) - 1 && is_in(grid[i+1, j], std::array{Trace::VERTICAL, Trace::ABOVERIGHT, Trace::ABOVELEFT}));
 
+            // If there are exactly two possible choices, look if one of the possibility would
+            // do result in doing a loop
+            if (left + right + above + below == 1 && noleft + noright + nobelow + noabove == 1)
+            {
+                int starti = i, startj = j;
+                if (left)
+                    startj--;
+                else if (right)
+                    startj++;
+                else if (above)
+                    starti--;
+                else if (below)
+                    starti++;
+
+                if (is_eulerian(grid, starti, startj, endi, endj) == -1)
+                {
+                    if (endi == i+1 && endj == j)
+                        nobelow = true;
+                    else if (endi == i-1 && endj == j)
+                        noabove = true;
+                    else if (endi == i && endj == j-1)
+                        noleft = true;
+                    else if (endi == i && endj == j+1)
+                        noright = true;
+                    else
+                        std::cout << "start: " << starti << " " << startj << ", end: " << endi << " " << endj << "\n";
+                }
+                if (noleft + noright + noabove + nobelow == 2)
+                    std::cout << "Bingo2!\n";
+            }
+
+
             if (!(above || below) && !noleft && !noright)
             {
                 grid[i,j] = Trace::HORIZONTAL;
-                if (backtrack(grid)) return true;
+                if (backtrack(grid, i, j)) return true;
             }
             if (!(left || right) && !noabove && !nobelow)
             {
                 grid[i,j] = Trace::VERTICAL;
-                if (backtrack(grid)) return true;
+                if (backtrack(grid, i, j)) return true;
             }
             if (!(left || below) && !noabove && !noright)
             {
                 grid[i,j] = Trace::ABOVERIGHT;
-                if (backtrack(grid)) return true;
+                if (backtrack(grid, i, j)) return true;
             }
             if (!(right || below) && !noabove && !noleft)
             {
                 grid[i,j] = Trace::ABOVELEFT;
-                if (backtrack(grid)) return true;
+                if (backtrack(grid, i, j)) return true;
             }
             if (!(left || above) && !nobelow && !noright)
             {
                 grid[i,j] = Trace::BELOWRIGHT;
-                if (backtrack(grid)) return true;
+                if (backtrack(grid, i, j)) return true;
             }
             if (!(right || above) && !nobelow && !noleft)
             {
                 grid[i,j] = Trace::BELOWLEFT;
-                if (backtrack(grid)) return true;
+                if (backtrack(grid, i, j)) return true;
             }
-            /*
-            if (!(above || below) && ((left && !noright) || (right && !noleft)))
-            {
-                grid[i,j] = Trace::HORIZONTAL;
-                if (backtrack(grid)) return true;
-            }
-            if (!(left || right) && ((above && !nobelow) || (below && !noabove)))
-            {
-                grid[i,j] = Trace::VERTICAL;
-                if (backtrack(grid)) return true;
-            }
-            if (!(left || below) && ((above && !noright) || (right && !noright)))
-            {
-                grid[i,j] = Trace::ABOVERIGHT;
-                if (backtrack(grid)) return true;
-            }
-            if (!(right || below) && ((above && !noleft) || (left && !noabove)))
-            {
-                grid[i,j] = Trace::ABOVELEFT;
-                if (backtrack(grid)) return true;
-            }
-            if (!(left || above) && ((below && !noright) || (right && !nobelow)))
-            {
-                grid[i,j] = Trace::BELOWRIGHT;
-                if (backtrack(grid)) return true;
-            }
-            if (!(right || above) && ((below && !noleft) || (left && !nobelow)))
-            {
-                grid[i,j] = Trace::BELOWLEFT;
-                if (backtrack(grid)) return true;
-            }
-            */
-
             grid[i,j] = Trace::DAMAGED;
 
+            /*
+            Duration total_elapsed_time = std::chrono::duration_cast<Duration>(Clock::now() - s_start_time);
+            std::cout << "Elapsed time total: " << total_elapsed_time.count() << " ms - ";
+            std::cout << "Eulerian elapsed time: " << eulerian_elapsed_time.count() << " ms - ";
+            std::cout << tested_grid << " tested grids\t\r";
+            */
             return false;
         }
+        // Reset startj after line is finished
+        startj = 0;
     }
+
 
     return false;
 }
@@ -371,23 +441,23 @@ int main(int argc, char **argv)
     auto grid = std::mdspan(data.data(), size, size);
 
     std::cout << "Size: " << size << "\n";
-    print_grid(grid);
-    std::cout << "\n";
+    //print_grid(grid);
 
     long cost = 0;
     while (grid_cost(grid) != cost)
     {
         cost = grid_cost(grid);
         find_obvious_trace(grid);
-        std::cout << "Running once\n";
     }
-    print_grid(grid);
+    // print_grid(grid);
 
+    s_start_time = Clock::now();
     if (!backtrack(grid))
-        std::cout << "This is a big fail\n";
+        std::cout << "\nThis is a big fail\n";
     else
-        std::cout << "Success !\n";
-    print_grid(grid);
+        std::cout << "\nSuccess !\n";
+
+    // print_grid(grid);
 
     std::cout << "Answer 1: " << cost << "\n";
     std::cout << "Answer 2: " << grid_cost(grid) << "\n";
