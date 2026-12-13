@@ -1,7 +1,6 @@
 #include <iostream>
 #include <fstream>
 #include <vector>
-#include <mdspan>
 #include <regex>
 #include <cassert>
 #include <algorithm>
@@ -56,13 +55,6 @@ struct Instruction
         assert(cond);
         if (op == '<') return a.get_value() < b.get_value();
         return a.get_value() > b.get_value();
-    }
-
-    bool rev_check(long v) const
-    {
-        assert(cond);
-        if (op == '<') return v < b.get_value();
-        return v > b.get_value();
     }
 
     long exec() const
@@ -216,7 +208,6 @@ int main(int argc, char **argv)
         }
     }
 
-    std::cout << "Accumulator = " << accumulator << "\n";
     for (const auto &inst : instructions)
     {
         if (inst.skip())
